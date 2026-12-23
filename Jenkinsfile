@@ -28,6 +28,7 @@ pipeline {
         IMAGE_NAME     = 'autobuild-app'
         CONTAINER_NAME = 'autobuild-container'
         IMAGE_TAG      = "${env.BUILD_NUMBER ?: 'latest'}"
+        APP_PORT       = '8082'
         // Replace with your real GitHub repository URL if configuring inline:
         // GIT_REPO_URL = 'https://github.com/YOUR_USERNAME/AutoBuild.git'
     }
@@ -98,9 +99,9 @@ pipeline {
                 script {
                     def output = ''
                     if (isUnix()) {
-                        output = sh(script: 'AUTOBUILD_KEEP_ALIVE=false java -cp out Main', returnStdout: true).trim()
+                        output = sh(script: 'AUTOBUILD_TEST_MODE=true java -cp out Main', returnStdout: true).trim()
                     } else {
-                        output = bat(script: '@echo off\r\nset AUTOBUILD_KEEP_ALIVE=false\r\njava -cp out Main', returnStdout: true).trim()
+                        output = bat(script: '@echo off\r\nset AUTOBUILD_TEST_MODE=true\r\njava -cp out Main', returnStdout: true).trim()
                     }
                     echo "Captured application output:\n${output}"
 
@@ -144,7 +145,7 @@ pipeline {
 
         stage('Stage 6: Docker Container Execution') {
             steps {
-                echo "Cleaning up previous container (if any) and starting ${CONTAINER_NAME}..."
+                echo "Cleaning up previous container (if any) and starting ${CONTAINER_NAME} on port ${APP_PORT}..."
                 script {
                     if (isUnix()) {
                         sh """
@@ -153,13 +154,13 @@ pipeline {
                                 echo "Removing existing container: ${CONTAINER_NAME}"
                                 docker rm -f ${CONTAINER_NAME}
                             fi
-                            docker run -d --name ${CONTAINER_NAME} ${IMAGE_NAME}:${IMAGE_TAG}
+                            docker run -d --name ${CONTAINER_NAME} -p ${APP_PORT}:8082 -e BUILD_NUMBER=${IMAGE_TAG} ${IMAGE_NAME}:${IMAGE_TAG}
                             docker ps --filter name=^${CONTAINER_NAME}\$
                         """
                     } else {
                         bat """
                             docker rm -f ${CONTAINER_NAME} >nul 2>&1 || ver >nul
-                            docker run -d --name ${CONTAINER_NAME} ${IMAGE_NAME}:${IMAGE_TAG} || exit /b 1
+                            docker run -d --name ${CONTAINER_NAME} -p ${APP_PORT}:8082 -e BUILD_NUMBER=${IMAGE_TAG} ${IMAGE_NAME}:${IMAGE_TAG} || exit /b 1
                             docker ps --filter name=${CONTAINER_NAME} || exit /b 1
                         """
                     }
@@ -169,7 +170,7 @@ pipeline {
 
         stage('Stage 7: Deployment Verification') {
             steps {
-                echo "Verifying ${CONTAINER_NAME} is running and prints expected output..."
+                echo "Verifying ${CONTAINER_NAME} is running, logs match, and frontend responds..."
                 script {
                     if (isUnix()) {
                         sh """
@@ -190,6 +191,8 @@ pipeline {
                             echo "\$LOGS" | grep -q 'Application: AutoBuild'
                             echo "\$LOGS" | grep -q 'Status: Successfully Running'
                             echo "\$LOGS" | grep -q 'Deployment: Docker Container'
+                            curl -sf http://localhost:${APP_PORT}/api/health
+                            echo ""
                         """
                     } else {
                         bat """
@@ -208,6 +211,8 @@ pipeline {
                             docker logs ${CONTAINER_NAME} | findstr /C:"Application: AutoBuild" >nul || exit /b 1
                             docker logs ${CONTAINER_NAME} | findstr /C:"Status: Successfully Running" >nul || exit /b 1
                             docker logs ${CONTAINER_NAME} | findstr /C:"Deployment: Docker Container" >nul || exit /b 1
+                            curl -sf http://localhost:${APP_PORT}/api/health || exit /b 1
+                            echo.
                         """
                     }
                 }

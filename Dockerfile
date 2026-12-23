@@ -15,11 +15,16 @@ FROM eclipse-temurin:21-jre
 
 WORKDIR /app
 
-# Copy only the compiled Java bytecode into the runtime image
+# Copy compiled Java bytecode and frontend static files
 COPY --from=builder /build/out/Main.class ./Main.class
+COPY web/ ./web/
 
-# Keep container running so `docker ps` shows it as Up during demos
-ENV AUTOBUILD_KEEP_ALIVE=true
+# Runtime configuration
+ENV PORT=8082
+ENV DEPLOYMENT_MODE="Docker Container"
+ENV CONTAINER_NAME="autobuild-container"
 
-# Execute the Java application when the container starts
+EXPOSE 8082
+
+# Start the Java server (prints AutoBuild banner and serves the frontend)
 CMD ["java", "Main"]

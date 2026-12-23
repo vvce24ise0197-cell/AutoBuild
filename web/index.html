@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoBuild — Enterprise DevOps Monitoring Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%230c162d' stroke='%2322d3ee' stroke-width='2'/%3E%3Cpath d='M11 28L18 12h4l7 16h-4l-1.5-4h-7L15 28h-4zm6.8-7.5h4.4L20 15l-2.2 5.5z' fill='%2322d3ee'/%3E%3C/svg%3E">
+</head>
+<body>
+    <!-- Background ambient grid & glow -->
+    <div class="bg-grid" aria-hidden="true"></div>
+    <div class="bg-glow bg-glow-cyan" aria-hidden="true"></div>
+    <div class="bg-glow bg-glow-orange" aria-hidden="true"></div>
+
+    <!-- Top Navigation Bar -->
+    <header class="navbar">
+        <div class="container nav-inner">
+            <a href="#overview" class="brand" aria-label="AutoBuild Dashboard Home">
+                <span class="brand-logo" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                        <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z" stroke="url(#abGrad)" stroke-width="2" stroke-linejoin="round"/>
+                        <path d="M8.5 16L12 7.5 15.5 16M9.7 13.5h4.6" stroke="#e2f8ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+                        <defs>
+                            <linearGradient id="abGrad" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">
+                                <stop stop-color="#22d3ee"/>
+                                <stop offset="1" stop-color="#f97316"/>
+                            </linearGradient>
+                        </defs>
+                    </svg>
+                </span>
+                <span class="brand-text">
+                    <span class="brand-name">Auto<span class="accent-cyan">Build</span></span>
+                    <span class="brand-tagline">DevOps CI/CD Monitor</span>
+                </span>
+            </a>
+
+            <nav class="nav-links" id="nav-links" aria-label="Dashboard sections">
+                <a href="#overview" class="nav-link active">Overview</a>
+                <a href="#console" class="nav-link">Console</a>
+                <a href="#runtime" class="nav-link">Runtime</a>
+                <a href="#jenkins" class="nav-link">Jenkins</a>
+                <a href="#github" class="nav-link">GitHub</a>
+            </nav>
+
+            <div class="nav-actions">
+                <div id="live-status-pill" class="status-pill status-loading" role="status" aria-live="polite">
+                    <span class="status-dot"></span>
+                    <span id="live-status-text">Checking...</span>
+                </div>
+
+                <button id="refresh-btn" type="button" class="btn btn-refresh" title="Fetch latest status now">
+                    <svg class="btn-icon spin-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                        <polyline points="21 3 21 9 15 9"/>
+                    </svg>
+                    <span>Refresh</span>
+                </button>
+
+                <a href="http://localhost:8080" target="_blank" rel="noopener noreferrer" class="btn btn-jenkins" title="Open Jenkins Dashboard">
+                    <svg class="btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                        <polyline points="15 3 21 3 21 9"/>
+                        <line x1="10" y1="14" x2="21" y2="3"/>
+                    </svg>
+                    <span>Open Jenkins</span>
+                </a>
+
+                <button id="nav-toggle" type="button" class="nav-toggle" aria-label="Toggle Navigation" aria-expanded="false">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <line x1="3" y1="6" x2="21" y2="6"/>
+                        <line x1="3" y1="12" x2="21" y2="12"/>
+                        <line x1="3" y1="18" x2="21" y2="18"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container main-content">
+        <!-- Offline / Error Alert Banner (Hidden when healthy) -->
+        <div id="error-banner" class="error-banner" role="alert" hidden>
+            <div class="error-banner-icon" aria-hidden="true">!</div>
+            <div class="error-banner-body">
+                <strong id="error-title">Backend Connection Error</strong>
+                <p id="error-message">Unable to reach AutoBuild API at http://localhost:8082.</p>
+            </div>
+            <button type="button" id="error-retry-btn" class="btn btn-retry">Retry Now</button>
+        </div>
+
+        <!-- Welcome Hero Banner -->
+        <section id="overview" class="hero-card">
+            <div class="hero-content">
+                <div class="hero-kicker">
+                    <span class="kicker-dot"></span>
+                    Automated CI/CD Platform &bull; Live Telemetry
+                </div>
+                <h1 id="welcome-title">Welcome to AutoBuild DevOps Project!</h1>
+                <p class="hero-subtitle">
+                    Real-time monitoring for your Java application powered by GitHub source control,
+                    Jenkins CI/CD pipelines, and Docker container runtime. Data refreshes automatically
+                    every <strong>10 seconds</strong> directly from the live backend API.
+                </p>
+                <div class="hero-meta-strip">
+                    <div class="meta-chip">
+                        <span class="meta-label">Health API</span>
+                        <span id="meta-health" class="meta-value loading-shimmer">Checking...</span>
+                    </div>
+                    <div class="meta-chip">
+                        <span class="meta-label">Last Synced</span>
+                        <span id="meta-last-sync" class="meta-value">N/A</span>
+                    </div>
+                    <div class="meta-chip">
+                        <span class="meta-label">Auto-Refresh</span>
+                        <span id="meta-countdown" class="meta-value">10s</span>
+                    </div>
+                    <div class="meta-chip">
+                        <span class="meta-label">Dashboard Port</span>
+                        <span id="meta-port" class="meta-value">N/A</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="hero-visual" aria-label="Deployment Pipeline Summary">
+                <div class="pipeline-mini">
+                    <div class="mini-node node-orange">
+                        <span class="node-icon">GH</span>
+                        <span>GitHub</span>
+                    </div>
+                    <span class="mini-arrow">&rarr;</span>
+                    <div class="mini-node node-cyan">
+                        <span class="node-icon">JK</span>
+                        <span>Jenkins</span>
+                    </div>
+                    <span class="mini-arrow">&rarr;</span>
+                    <div class="mini-node node-green">
+                        <span class="node-icon">DK</span>
+                        <span>Docker</span>
+                    </div>
+                </div>
+                <div class="hero-server-box">
+                    <div>
+                        <span class="hsb-label">Target Endpoint</span>
+                        <code class="hsb-url">http://localhost:8082/api/status</code>
+                    </div>
+                    <div class="hsb-latency">
+                        <span class="hsb-label">Latency</span>
+                        <strong id="meta-latency">N/A</strong>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Four Primary Dashboard KPI Cards -->
+        <section class="kpi-grid" aria-label="Primary Status Metrics">
+            <!-- Card 1: Application Status -->
+            <article class="kpi-card kpi-green">
+                <div class="kpi-top">
+                    <span class="kpi-title">Application Status</span>
+                    <span class="kpi-icon icon-green" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                            <polyline points="22 4 12 14.01 9 11.01"/>
+                        </svg>
+                    </span>
+                </div>
+                <div class="kpi-value" id="card-app-status">N/A</div>
+                <div class="kpi-footer">
+                    <span id="card-app-name">Application: N/A</span>
+                    <span id="card-health-badge" class="inline-badge badge-neutral">N/A</span>
+                </div>
+            </article>
+
+            <!-- Card 2: Build Status -->
+            <article class="kpi-card kpi-orange">
+                <div class="kpi-top">
+                    <span class="kpi-title">Build Status</span>
+                    <span class="kpi-icon icon-orange" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                            <polyline points="2 17 12 22 22 17"/>
+                            <polyline points="2 12 12 17 22 12"/>
+                        </svg>
+                    </span>
+                </div>
+                <div class="kpi-value" id="card-build-status">N/A</div>
+                <div class="kpi-footer">
+                    <span id="card-build-number">Build: N/A</span>
+                    <span id="card-build-badge" class="inline-badge badge-neutral">API</span>
+                </div>
+            </article>
+
+            <!-- Card 3: Docker Deployment -->
+            <article class="kpi-card kpi-cyan">
+                <div class="kpi-top">
+                    <span class="kpi-title">Docker Deployment</span>
+                    <span class="kpi-icon icon-cyan" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/>
+                            <path d="M16 3H8l-2 4h12l-2-4z"/>
+                            <line x1="12" y1="11" x2="12" y2="17"/>
+                            <line x1="9" y1="14" x2="15" y2="14"/>
+                        </svg>
+                    </span>
+                </div>
+                <div class="kpi-value" id="card-docker-deploy">N/A</div>
+                <div class="kpi-footer">
+                    <span id="card-container-short">Container: N/A</span>
+                    <span id="card-port-badge" class="inline-badge badge-cyan">Port: N/A</span>
+                </div>
+            </article>
+
+            <!-- Card 4: Application Uptime -->
+            <article class="kpi-card kpi-emerald">
+                <div class="kpi-top">
+                    <span class="kpi-title">Application Uptime</span>
+                    <span class="kpi-icon icon-emerald" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"/>
+                            <polyline points="12 6 12 12 16 14"/>
+                        </svg>
+                    </span>
+                </div>
+                <div class="kpi-value" id="card-uptime">N/A</div>
+                <div class="kpi-footer">
+                    <span id="card-java-short">Java: N/A</span>
+                    <span id="card-uptime-seconds" class="inline-badge badge-green">Live</span>
+                </div>
+            </article>
+        </section>
+
+        <!-- Console Output & Runtime Details -->
+        <section class="split-grid">
+            <!-- Live Application Console Output -->
+            <article id="console" class="panel console-panel">
+                <div class="panel-header">
+                    <div class="panel-title-group">
+                        <span class="panel-accent accent-bg-green"></span>
+                        <div>
+                            <h2>Live Application Console Output</h2>
+                            <p class="panel-sub">Real-time stdout stream formatted from <code>/api/status</code></p>
+                        </div>
+                    </div>
+                    <div class="console-actions">
+                        <button type="button" id="copy-console-btn" class="btn-mini" title="Copy console output">Copy</button>
+                        <span class="pill-tag tag-green">STDOUT</span>
+                    </div>
+                </div>
+
+                <div class="terminal-window">
+                    <div class="terminal-chrome">
+                        <div class="chrome-dots" aria-hidden="true">
+                            <span class="dot-red"></span>
+                            <span class="dot-amber"></span>
+                            <span class="dot-green"></span>
+                        </div>
+                        <span class="terminal-title" id="terminal-title">autobuild@container — java Main</span>
+                        <span class="terminal-live" id="terminal-live-label">IDLE</span>
+                    </div>
+                    <pre class="terminal-body" id="console-output">Connecting to http://localhost:8082/api/status ...</pre>
+                </div>
+            </article>
+
+            <!-- Runtime & Deployment Details -->
+            <article id="runtime" class="panel">
+                <div class="panel-header">
+                    <div class="panel-title-group">
+                        <span class="panel-accent accent-bg-cyan"></span>
+                        <div>
+                            <h2>Runtime &amp; Deployment Details</h2>
+                            <p class="panel-sub">Live environment telemetry reported by the Java backend</p>
+                        </div>
+                    </div>
+                    <span class="pill-tag tag-cyan">LIVE API</span>
+                </div>
+
+                <div class="kv-grid">
+                    <div class="kv-item">
+                        <span class="kv-label">Docker Image Name</span>
+                        <code class="kv-value" id="det-image">N/A</code>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Container Name</span>
+                        <code class="kv-value" id="det-container">N/A</code>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Java Version</span>
+                        <span class="kv-value" id="det-java">N/A</span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Application Port</span>
+                        <span class="kv-value" id="det-port">N/A</span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Operating System</span>
+                        <span class="kv-value" id="det-os">N/A</span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Server Timestamp</span>
+                        <span class="kv-value" id="det-server-time">N/A</span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Health Endpoint</span>
+                        <a class="kv-link" href="http://localhost:8082/api/health" target="_blank" rel="noopener noreferrer">/api/health &nearr;</a>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Status Endpoint</span>
+                        <a class="kv-link" href="http://localhost:8082/api/status" target="_blank" rel="noopener noreferrer">/api/status &nearr;</a>
+                    </div>
+                </div>
+            </article>
+        </section>
+
+        <!-- Jenkins Build Details & GitHub Integration -->
+        <section class="split-grid">
+            <!-- Jenkins Build Details -->
+            <article id="jenkins" class="panel">
+                <div class="panel-header">
+                    <div class="panel-title-group">
+                        <span class="panel-accent accent-bg-orange"></span>
+                        <div>
+                            <h2>Jenkins Build Details</h2>
+                            <p class="panel-sub">CI/CD job telemetry &amp; pipeline metadata</p>
+                        </div>
+                    </div>
+                    <a href="http://localhost:8080" target="_blank" rel="noopener noreferrer" class="pill-tag tag-orange">Open Jenkins &nearr;</a>
+                </div>
+
+                <div class="detail-tiles">
+                    <div class="detail-tile">
+                        <span class="tile-label">Jenkins Job Name</span>
+                        <strong class="tile-value" id="jk-job-name">N/A</strong>
+                    </div>
+                    <div class="detail-tile">
+                        <span class="tile-label">Latest Build Number</span>
+                        <strong class="tile-value" id="jk-build-number">N/A</strong>
+                    </div>
+                    <div class="detail-tile">
+                        <span class="tile-label">Build Status</span>
+                        <strong class="tile-value" id="jk-build-status">N/A</strong>
+                    </div>
+                    <div class="detail-tile">
+                        <span class="tile-label">Build Duration</span>
+                        <strong class="tile-value" id="jk-build-duration">N/A</strong>
+                    </div>
+                </div>
+
+                <div class="info-note" id="jk-note">
+                    Displays live Jenkins metadata when exposed by <code>/api/status</code>. Unavailable fields show <strong>N/A</strong>.
+                </div>
+            </article>
+
+            <!-- GitHub Repository Integration -->
+            <article id="github" class="panel">
+                <div class="panel-header">
+                    <div class="panel-title-group">
+                        <span class="panel-accent accent-bg-cyan"></span>
+                        <div>
+                            <h2>GitHub Repository Integration</h2>
+                            <p class="panel-sub">Configured source control &amp; webhook connection</p>
+                        </div>
+                    </div>
+                    <a id="gh-header-link" href="https://github.com/vvce24ise0197-cell/AutoBuild" target="_blank" rel="noopener noreferrer" class="pill-tag tag-cyan">View Repo &nearr;</a>
+                </div>
+
+                <div class="detail-tiles">
+                    <div class="detail-tile tile-full">
+                        <span class="tile-label">GitHub Repository</span>
+                        <a id="gh-repo-link" class="tile-link" href="https://github.com/vvce24ise0197-cell/AutoBuild" target="_blank" rel="noopener noreferrer">
+                            https://github.com/vvce24ise0197-cell/AutoBuild
+                        </a>
+                    </div>
+                    <div class="detail-tile">
+                        <span class="tile-label">Branch</span>
+                        <strong class="tile-value" id="gh-branch">N/A</strong>
+                    </div>
+                    <div class="detail-tile">
+                        <span class="tile-label">Latest Commit</span>
+                        <strong class="tile-value mono" id="gh-commit">N/A</strong>
+                    </div>
+                </div>
+
+                <div class="info-note">
+                    Connected repository link points to the configured GitHub remote. Branch and latest commit populate dynamically when returned by <code>/api/status</code>; otherwise <strong>N/A</strong>.
+                </div>
+            </article>
+        </section>
+
+        <!-- Pipeline Stages Section (Populated dynamically from data.stages) -->
+        <section class="panel" aria-label="Jenkins Pipeline Stages">
+            <div class="panel-header">
+                <div class="panel-title-group">
+                    <span class="panel-accent accent-bg-green"></span>
+                    <div>
+                        <h2>Pipeline Stages Overview</h2>
+                        <p class="panel-sub">Configured stages reported dynamically by <code>/api/status</code></p>
+                    </div>
+                </div>
+                <span class="pill-tag tag-cyan" id="stages-count-badge">0 Stages</span>
+            </div>
+
+            <div id="stages-grid" class="stages-grid">
+                <div class="stage-empty">Waiting for backend API data...</div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container footer-inner">
+            <div class="footer-brand">
+                <strong>AutoBuild</strong> &bull; Enterprise DevOps Monitoring Dashboard
+            </div>
+            <div class="footer-links">
+                <a href="http://localhost:8082/api/status" target="_blank" rel="noopener noreferrer">Status API</a>
+                <a href="http://localhost:8082/api/health" target="_blank" rel="noopener noreferrer">Health API</a>
+                <a href="http://localhost:8080" target="_blank" rel="noopener noreferrer">Jenkins (8080)</a>
+                <a id="footer-gh-link" href="https://github.com/vvce24ise0197-cell/AutoBuild" target="_blank" rel="noopener noreferrer">GitHub</a>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Subtle Toast Notification -->
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script src="script.js"></script>
+</body>
+</html>
